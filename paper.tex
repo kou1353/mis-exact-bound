@@ -1,0 +1,315 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{hyperref}
+
+\definecolor{primary}{RGB}{24,62,115}
+\definecolor{accent}{RGB}{165,42,42}
+\definecolor{softbg}{RGB}{243,246,250}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  citecolor=primary,
+  urlcolor=primary,
+  pdftitle={Deterministic Maximum Independent Set in O*(1.19949^n) Time and Polynomial Space},
+  pdfauthor={kou1353}
+}
+
+\setlength{\parskip}{5pt plus 2pt minus 1pt}
+\setlength{\parindent}{0pt}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Ostar}{O^*}
+\newcommand{\degG}{\operatorname{deg}}
+
+\newcommand{\takeaway}[2]{%
+  \vspace{6pt}\noindent\colorbox{softbg}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{4pt}\textbf{\color{primary}#1:}\hspace{0.5em}#2\vspace{4pt}%
+    }%
+  }\vspace{6pt}%
+}
+
+\title{\textbf{Deterministic Maximum Independent Set in $\Ostar(1.19949^n)$ Time and Polynomial Space}}
+\author{kou1353\\
+\small \url{https://github.com/kou1353/mis-exact-bound}}
+\date{December 1, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We prove that the independence number $\alpha(G)$ and a maximum independent set of an arbitrary $n$-vertex simple undirected graph $G$ can be computed deterministically in $\Ostar((119949/100000)^n) = \Ostar(1.19949^n)$ time and polynomial space. This strictly improves upon the long-standing bound of Xiao and Nagamochi (2013/2017)---both their published headline $\Ostar(1.1996^n)$ (by $11/100000$) and their unrounded internal bound $1.19951$ (by $2/100000$).
+
+The improvement combines two structural advances with a fully audited, self-contained degree hierarchy. At the top layer ($\Delta = 8$), we resolve the tight $8$-regular bottleneck by grouping up to five consecutive vertex exclusions into a single amortized branching step controlled by an exact rational allowance sequence $(F_0, \dots, F_5)$. At the bottom layer ($\Delta = 3$), because Issac and Jaiswal withdrew their cubic girth-five manuscript (\texttt{arXiv:1308.1351}) in 2022 due to a case-analysis error, we provide an independent weighted reconstruction covering all six ways a pentagon and a hexagon can intersect in a cubic graph of girth five, as well as the disjoint case and a $24$-vertex overlap exception requiring a distinct branch.
+
+Every root enclosure, degree-weight table, transfer inequality, and branching recurrence across all layers ($\Delta \ge 9, 8, 7, 6, 5, 4, 3$) is verified in exact integer arithmetic with zero floating-point dependencies. The companion Python verifier audits $266{,}110$ recursive solver calls across all $33{,}868$ labeled graphs through order $6$, $4{,}000$ seeded larger graphs, and $128$ additional girth-five cubic graphs, while a clean Lean~4.35.0 build certifies $90$ theorems across eight modules with zero \texttt{sorry} and only standard axioms (\texttt{propext}, \texttt{Quot.sound}, \texttt{Classical.choice}).
+\end{abstract}
+
+\section{Introduction}
+
+The Maximum Independent Set (MIS) problem asks, given a finite simple undirected graph $G = (V,E)$ on $n = |V|$ vertices, to find an independent set $S \subseteq V$ of maximum cardinality $\alpha(G)$. As one of Karp's original NP-complete problems, MIS is the central benchmark for exact exponential-time branch-and-reduce algorithms and the Measure \& Conquer method.
+
+\subsection{Prior Bounds and Main Result}
+
+In polynomial space, classical exact algorithms progressed from Tarjan and Trojanowski's $\Ostar(1.2600^n)$~\cite{TarjanTrojanowski1977} and Jian's $\Ostar(1.2346^n)$~\cite{Jian1986} through Fomin, Grandoni, and Kratsch's Measure \& Conquer bound $\Ostar(1.2202^n)$~\cite{FominGrandoniKratsch2009} and Kneis, Langer, and Rossmanith's $\Ostar(1.2132^n)$~\cite{KneisLangerRossmanith2009} to the hierarchical bounded-degree framework of Xiao and Nagamochi~\cite{XiaoNagamochi2017}, which achieved $\Ostar(1.1996^n)$ (internal base $1.19951$) in polynomial space---a bound that has stood for thirteen years.
+
+\begin{table}[!htbp]
+\centering
+\caption{Progression of deterministic polynomial-space exact exponential-time bounds for general \textsc{Maximum Independent Set}.}
+\label{tab:history}
+\begin{tabularx}{\linewidth}{l l X}
+\toprule
+Bound & Reference & Key Technique \\
+\midrule
+$\Ostar(1.2600^n)$ & Tarjan \& Trojanowski (1977)~\cite{TarjanTrojanowski1977} & Recursive case analysis on low-degree vertices \\
+$\Ostar(1.2202^n)$ & Fomin, Grandoni \& Kratsch (2009)~\cite{FominGrandoniKratsch2009} & Measure \& Conquer degree weighting \\
+$\Ostar(1.2132^n)$ & Kneis, Langer \& Rossmanith (2009)~\cite{KneisLangerRossmanith2009} & Satellite branching and structural reductions \\
+$\Ostar(1.1996^n)$ & Xiao \& Nagamochi (2013/2017)~\cite{XiaoNagamochi2017} & Hierarchical bounded-degree Measure \& Conquer (internal base $1.19951$) \\
+\textbf{$\Ostar(1.19949^n)$} & \textbf{This paper} & \textbf{5-stage grouped $8$-regular exclusions + self-contained cubic girth-5 reconstruction + exact Lean~4 certificates} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{theorem}[Main Theorem]\label{thm:main}
+For every finite simple undirected graph $G$ on $n$ vertices, $\alpha(G)$ and a maximum independent set of $G$ can be computed deterministically in $\Ostar((119949/100000)^n) = \Ostar(1.19949^n)$ time and polynomial space.
+\end{theorem}
+
+\subsection{Contributions and Structure}
+
+Our proof is structured as a chain of exact rational implications descending through the maximum-degree hierarchy ($\Delta \ge 9 \to 8 \to 7 \to 6 \to 5 \to 4 \to 3$), resolving three distinct obstacles:
+
+\begin{enumerate}
+  \item \textbf{Breaking the $8$-regular bottleneck (Section~\ref{sec:deg8}).} Xiao and Nagamochi~\cite[\S 11]{XiaoNagamochi2017} identified the all-degree-$8$ neighborhood as the tightest constraint forcing the internal base $1.19951$. By postponing simplifications along the exclusion branch of a connected $8$-regular component and grouping up to five consecutive vertex exclusions with an explicit rational allowance sequence $(F_0, \dots, F_5)$, we amortize the initial $8$-regular step against its deficient-neighbor descendants and certify the strict base $c = 119949/100000$.
+  \item \textbf{Auditing and repairing the intermediate layers (Section~\ref{sec:hierarchy}).} Direct exact arithmetic on the published tables of~\cite{XiaoNagamochi2017,XiaoNagamochi2013d5,XiaoNagamochi2013d4} reveals minor printed-coefficient defects (e.g., a slight violation at degree-7 profile $(6,6,7,7,7,7,7)$ and negative slacks in conditions (7)--(8) of the printed degree-$5$ weights). We replace these with certified exact rational weight tables at $\Delta \le 7$, $\Delta \le 6$, and $\Delta \le 5$ (handling $\Delta \le 4$ directly inside the degree-$5$ measure $\lambda$).
+  \item \textbf{Unconditional cubic girth-five reconstruction (Section~\ref{sec:cubic}).} Because Issac and Jaiswal withdrew~\cite{IssacJaiswal2013} in 2022 after discovering an error in their case analysis, we do not depend on their structural claim. Instead, we reconstruct the cubic girth-five layer inside our degree-$5$ measure, exhausting all six pentagon--hexagon intersection orientations, the disjoint case, and a $24$-vertex overlap exception, while handling girth $\ge 6$ via $2{,}038$ radial patterns compressed to $7$ minimal branching triples.
+\end{enumerate}
+
+\takeaway{Verification Architecture}{Every numerical inequality is proved using outward-directed integer enclosures at scale $S = 10^{16}$ with zero floating-point arithmetic. The complete 2,788-line manuscript (\texttt{proof.md}), fourteen Python verification/audit modules (\texttt{verify\_bounds.py}, \texttt{graph\_audit.py}, etc.), and eight Lean~4.35.0 modules (\texttt{90} checked theorems, zero \texttt{sorry}, standard axioms only) are available at \url{https://github.com/kou1353/mis-exact-bound}.}
+
+\section{Exact Rational Measure Hierarchy and Enclosures}\label{sec:enclosures}
+
+Throughout, let $U = 100{,}000$ and $c = 119949/U = 1.19949$. For a graph $G$, write $N(v)$ for the open neighborhood, $N[v] = N(v) \cup \{v\}$, and $d(v) = |N(v)|$. Each layer assigns a nonnegative rational weight $w_i$ to vertices of degree $i$ (extended linearly with slope $g$ above the layer's threshold) and defines the graph measure $\mu(G) = \sum_{v \in V(G)} w_{d(v)}$ and marginal drop $D_i = w_i - w_{i-1}$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Certified exact rational degree weights across the hierarchy (each entry is divided by $U = 100{,}000$).}
+\label{tab:weights}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{l l *{9}{r}}
+\toprule
+Layer & Base & $d=0,1,2$ & $d=3$ & $d=4$ & $d=5$ & $d=6$ & $d=7$ & $d=8$ & Tail slope $g$ \\
+\midrule
+Upper ($\Delta \le 8$) & $1.19949$ & $0$ & $66000$ & $79000$ & $88400$ & $95284$ & $98858$ & $100000$ & $1142$ \\
+Degree-7 ($\Delta \le 7$) & $1.19700$ & $0$ & $65090$ & $78229$ & $89060$ & $96384$ & $100000$ & --- & $3616$ \\
+Degree-6 ($\Delta \le 6$) & $1.18922$ & $0$ & $49969$ & $76163$ & $92401$ & $100000$ & --- & --- & $7599$ \\
+Degree-5 ($\Delta \le 5$) & $1.17366$ & $0$ & $50750$ & $82426$ & $100000$ & $150750$ & $174800$ & $197200$ & $17574$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\paragraph{Outward-directed integer arithmetic.} To avoid logarithms and floating-point rounding, we represent inverse $U$-th roots at scale $S = 10^{16}$. For the upper layer, $q = 9999981810369901$ satisfies $(q/S)^U \ge 1/c$; for the degree-$7$ transfer, $p = 9999982018173506$ satisfies $(p/S)^U \le 1/1.1970$. Multiplying two upper (respectively lower) enclosures $x,y$ by $\lceil xy/S \rceil$ (respectively $\lfloor xy/S \rfloor$) via binary squaring produces exact integer upper bounds on $c^{-k/U}$ and lower bounds on $1.1970^{-k/U}$. Both induction soundness (\texttt{Enclosures.powerEnclosure}) and all root/transfer checks are formalized in Lean~4.
+
+\paragraph{Standard polynomial-time reductions.} In every weighted layer, before branching we exhaustively apply:
+\begin{enumerate}
+  \item \emph{Degree $\le 1$ and simplicial degree-$2$:} If $d(v) \le 1$, or $d(v) = 2$ with adjacent neighbors, include $v$ and delete $N[v]$.
+  \item \emph{Degree-$2$ folding:} If $d(v) = 2$ with nonadjacent neighbors $a,b$ (taking lowest degree first, so $d(a), d(b) \ge 2$), replace $\{v,a,b\}$ with a single vertex $z$ adjacent to $(N(a)\cup N(b))\setminus\{v\}$, adding $+1$ to $\alpha$. Since $w_i + w_j \ge w_{i+j-2}$ holds for all $i,j \ge 2$ in every layer, folding never increases $\mu$.
+  \item \emph{Components and dominance:} Solve disconnected components independently; if $N[u] \subseteq N[v]$ for distinct adjacent $u,v$, delete $v$ (valid since any MIS containing $v$ can swap $v$ for $u$).
+\end{enumerate}
+Adding the bounded tie-breaker $n/(n+1) \in [0,1)$ to each unscaled measure ensures every vertex-removing simplification strictly decreases the scalar potential while preserving all proved branching drops.
+
+\section{Upper Layer ($\Delta \ge 8$) and Five-Stage Regular Grouping}\label{sec:deg8}
+
+Assume Hypothesis~\textbf{H}: on graphs with $\Delta(G) \le 7$, MIS is solvable deterministically in polynomial space and $\Ostar(1.1970^{\nu(G)})$ time, where $\nu(G)$ uses the degree-$7$ weights $h$ from Table~\ref{tab:weights}. (If \textbf{H} returns only $\alpha(G)$, a witness is recovered by $O(n)$ monotone deletions at the leaf.)
+
+Initially, while $\Delta(G) \ge 9$, branch on a maximum-degree vertex $v$ using unweighted vertex count as measure; the drops are $(1,10)$, and $c^{-1} + c^{-10} < 0.9959 < 1$. Once $\Delta(G) \le 8$, switch permanently to the weighted measure $\mu(G)$ (with $\mu(G) \le |V(G)|$ at the switch). If folding later creates a vertex of degree $d \ge 9$, ordinary branching drops at least $a = w_d + \sum_{u \in N(v)} D_{d(u)}$ and $b = w_d + \sum_{u \in N(v)} w_{d(u)}$; convexity reduces all degree multisets to the $7$ homogeneous cases, all with mass $< 0.9785$. Whenever $\Delta(G) \le 7$, invoke \textbf{H}: Lean's \texttt{DegreeEight.transfers} verifies $1.1970^{h_i} \le c^{w_i}$ for all $3 \le i \le 7$, so $1.1970^{\nu(G)} \le c^{\mu(G)}$.
+
+\subsection{Short Edges and Mixed Degree-8 Neighborhoods}
+
+At $\Delta(G) = 8$, suppose two adjacent degree-$8$ vertices $x,y$ share $k \ge 4$ common neighbors ($k \le 6$ by dominance). Let $K = N(x)\cap N(y)$ and let $A = N(x)\setminus N[y]$, $B = N(y)\setminus N[x]$ (each of size $m = 7-k$). Branch into two children: (i) delete $x,y$ (neither selected), and (ii) delete $x,y,K$, add all missing edges between $A$ and $B$, and add $+1$ to the optimum (at least one of $x,y$ selected; any independent set in child~(ii) misses either all of $A$ or all of $B$, so the corresponding endpoint can be added). For $i_z = d(z)$ ($z\in K$) and $j_z = d(z)$ ($z\in A\cup B$), the certified drops are
+\begin{align*}
+  a &= 2 + \sum_{z \in K}(w_{i_z} - w_{i_z - 2}) + \sum_{z \in A \cup B} D_{j_z}, \\
+  b &= 2 + \sum_{z \in K}\bigl(w_{i_z} + \max(0, i_z - k - 1)g\bigr) - \sum_{z \in A \cup B}(w_{j_z + m - 1} - w_{j_z}).
+\end{align*}
+By convexity of $c^{-a} + c^{-b}$ over affine type frequencies, checking the $36$ homogeneous pairs $(i,j) \in \{3,\dots,8\}^2$ for each $k \in \{4,5,6\}$ suffices; all pass with maximum mass $0.99903$ (at $k=4$).
+
+If no short edge exists and a connected component of maximum degree $8$ is nonregular, pick a degree-$8$ vertex $v$ with at least one neighbor of degree $< 8$. Each neighbor $u$ has at least $1$ neighbor outside $N[v]$ (by dominance), and each degree-$8$ neighbor has at least $4$ outside $N[v]$ (as it shares at most $3$ neighbors with $v$). Writing $t$ for the $8$ neighbor degrees and $k_8$ for the multiplicity of $8$ in $t$, ordinary branching drops at least
+\[
+a = 1 + \sum_{i \in t} D_i, \qquad b = 1 + \sum_{i \in t} w_i + (8 + 3k_8)g.
+\]
+All $1{,}286$ mixed multisets $t$ pass with maximum scaled mass $0.999886 < 1$.
+
+\subsection{Five Consecutive Exclusions in an 8-Regular Component}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=1.4cm and 1.35cm,
+  excl/.style={rectangle,rounded corners=3pt,draw=primary,fill=primary!10,thick,minimum width=1.6cm,minimum height=0.72cm,font=\footnotesize\bfseries},
+  incl/.style={rectangle,rounded corners=3pt,draw=accent,fill=accent!10,thick,minimum width=1.35cm,minimum height=0.62cm,font=\footnotesize},
+  arr/.style={-{Stealth[length=2.2mm]},thick}
+]
+  \node[excl] (r0) {$r=0$\\$F_0=1$};
+  \node[excl, right=of r0] (r1) {$r=1$\\$F_1=.99740$};
+  \node[excl, right=of r1] (r2) {$r=2$\\$F_2=.99787$};
+  \node[excl, right=of r2] (r3) {$r=3$\\$F_3=.99844$};
+  \node[excl, right=of r3] (r4) {$r=4$\\$F_4=.99914$};
+  \node[excl, right=of r4] (r5) {Return\\$F_5=1$};
+
+  \node[incl, below=0.95cm of r0] (i0) {Incl.\ $v_0$};
+  \node[incl, below=0.95cm of r1] (i1) {Incl.\ $v_1$};
+  \node[incl, below=0.95cm of r2] (i2) {Incl.\ $v_2$};
+  \node[incl, below=0.95cm of r3] (i3) {Incl.\ $v_3$};
+  \node[incl, below=0.95cm of r4] (i4) {Incl.\ $v_4$};
+
+  \draw[arr,primary] (r0) -- node[above,font=\scriptsize]{$-v_0$} (r1);
+  \draw[arr,primary] (r1) -- node[above,font=\scriptsize]{$-v_1$} (r2);
+  \draw[arr,primary] (r2) -- node[above,font=\scriptsize]{$-v_2$} (r3);
+  \draw[arr,primary] (r3) -- node[above,font=\scriptsize]{$-v_3$} (r4);
+  \draw[arr,primary] (r4) -- node[above,font=\scriptsize]{$-v_4$} (r5);
+
+  \draw[arr,accent] (r0) -- node[right,font=\scriptsize]{$-N[v_0]$} (i0);
+  \draw[arr,accent] (r1) -- node[right,font=\scriptsize]{$-N[v_1]$} (i1);
+  \draw[arr,accent] (r2) -- node[right,font=\scriptsize]{$-N[v_2]$} (i2);
+  \draw[arr,accent] (r3) -- node[right,font=\scriptsize]{$-N[v_3]$} (i3);
+  \draw[arr,accent] (r4) -- node[right,font=\scriptsize]{$-N[v_4]$} (i4);
+\end{tikzpicture}
+\caption{Five-stage grouped exclusion in a connected $8$-regular short-edge-free component. Each stage satisfies $F_{r+1} c^{-a} + c^{-b} \le F_r$, telescoping to a single branching budget $\le 1$ since $F_0 = F_5 = 1$.}
+\label{fig:regular-stages}
+\end{figure}
+
+\begin{theorem}[Grouped Regular-Component Bound]\label{thm:reg-group}
+Let $G$ be a connected $8$-regular graph with no short edge. Grouping up to five consecutive vertex exclusions as in Figure~\ref{fig:regular-stages} yields a valid branching step with total branching mass at most $1$ at base $c = 119949/100000$.
+\end{theorem}
+
+\begin{proof}
+At stage $r=0$, branch on any vertex $v_0$; return its include child $G - N[v_0]$ immediately to the ordinary weighted algorithm. On the exclude child, postpone all simplifications and at each subsequent stage $r \in \{1,2,3,4\}$ select a surviving degree-$8$ vertex $v_r$ adjacent to at least one deficient vertex (degree $< 8$). If no degree-$8$ vertex survives, the $r \le 4$ excluded vertices dominate the original $8$-regular graph, so $|V(G)| \le 9r \le 36$; we solve this constant-order terminal directly in $O(1)$ time (since a surviving vertex has degree $\ge 4$ and $F_r c^{w_4} > 1$, charging one leaf at stage $r$ respects the unrolling). Otherwise, connectedness guarantees that some surviving degree-$8$ vertex touches a deficient neighbor. After stage $r=4$, return the final exclude child to the ordinary algorithm.
+
+Because no adjacent pair in the original graph had more than $3$ common neighbors, and vertex deletions never increase common-neighbor counts, every surviving neighbor $u$ of $v_r$ of current degree $i \ge 8-r$ has at least $i-4$ neighbors outside $N[v_r]$. Hence the drops at stage $r$ are at least
+\[
+a = 1 + \sum_{i \in t} D_i, \qquad b = 1 + \sum_{i \in t} \bigl(w_i + (i - 4)g\bigr).
+\]
+Set $(F_0, F_1, F_2, F_3, F_4, F_5) = (100000, 99740, 99787, 99844, 99914, 100000)/U$. Exact integer arithmetic in \texttt{verify\_bounds.py} and Lean~4 (\texttt{DegreeEight.regularFirst}, \texttt{DegreeEight.regularBoundary}) certifies
+\[
+F_{r+1} c^{-a} + c^{-b} \le F_r
+\]
+for every admissible multiset $t$ at every stage $r \in \{0,1,2,3,4\}$ (1, 8, 44, 164, and 494 rows respectively). Unrolling the five inequalities with $F_0 = F_5 = 1$ bounds the total branching mass of the grouped step by $1$.
+\end{proof}
+
+\section{Certified Intermediate Hierarchy ($\Delta \le 7, 6, 5, 4$)}\label{sec:hierarchy}
+
+To discharge Hypothesis~\textbf{H} unconditionally without relying on unverified published tables, we certify each lower layer in exact rational arithmetic (and audit the historical tables in \texttt{published\_audit.py}):
+
+\begin{itemize}
+  \item \textbf{Degree-7 layer ($\Delta \le 7$, base $1.19700$, \texttt{seven.py}, \texttt{DegreeSeven.lean}):} Uses weights $h$ from Table~\ref{tab:weights} with tail slope $g_7 = 3616/U$, conditional on Hypothesis~\textbf{H6} (base $1.18922$ for $\Delta \le 6$). Handles high-degree fold children ($6$ rows), short edges ($k=4,5$; $25$ rows each), unconfined vertices, satellite branching ($330$ rows), and boundary profiles ($330$ rows, maximum scaled mass $0.999949 < 1$). This repairs the printed-weight violation at $(6,6,7,7,7,7,7)$ in~\cite{XiaoNagamochi2017}.
+  \item \textbf{Degree-6 layer ($\Delta \le 6$, base $1.18922$, \texttt{six.py}, \texttt{DegreeSix.lean}):} Uses weights $W_6$ from Table~\ref{tab:weights} with shift parameter $10647/U$, conditional on Hypothesis~\textbf{H5} (base $1.17366$ for $\Delta \le 5$). Certifies high-degree shift branches ($5$ rows), short edges $6/4$ ($560$ rows), $5/3$ ($800$ rows, max mass $0.999999 < 1$), $6/3$ ($2{,}000$ rows), boundary profiles ($84$ rows), and $4$-regular line-graph terminals ($O^*(2^{\lceil N/2 \rceil})$ charged explicitly to the degree-$6$ capacity).
+  \item \textbf{Degree-5 and Degree-4 layer ($\Delta \le 5$, base $1.17366$, \texttt{five.py}, \texttt{regular5.py}, \texttt{DegreeFive.lean}):} Uses the replacement rational weights $W_5$ from Table~\ref{tab:weights} (eliminating the negative slacks $-566/U$ and $-222/U$ of the printed weights in~\cite{XiaoNagamochi2013d5}). Covers $5$-regular path neighborhoods ($12{,}896$ admissible projections), mixed degree-$5$ graphs with $1,2,4$ degree-$4$ neighbors, confining sets ($141$ rows), and handles all regular and mixed degree-$4$ graphs directly under $W_5$ (triangles, squares, common pairs, induced diamonds, $K_4$ subgraphs, and weighted funnels) down to a direct handoff into connected cubic graphs at effective cubic base $1.084657$.
+\end{itemize}
+
+\section{Unconditional Cubic Girth-Five Reconstruction ($\Delta = 3$)}\label{sec:cubic}
+
+At the base of the hierarchy, we must decide MIS on connected cubic graphs in $\Ostar(1.084657^n)$ time (equivalently, within our degree-$5$ measure $\lambda$ at base $B = 1.17366$, since $1.17366^{50750/100000} > 1.084657$). Triangles and $4$-cycles are eliminated by weighted funnel and square-fold reductions (\texttt{DegreeFive.cubicShortCycle}), leaving connected cubic graphs of girth at least $5$.
+
+\subsection{Girth at Least Six}
+
+In a cubic graph of girth $\ge 6$, we first handle any edge lying outside all $6$-cycles ($5$ grouped rows, max mass $0.99649$) and then classify all local overlaps around a $6$-cycle by grouping degree-$2$ vertices into components after deletion and reconstructing an optimal set after compression. Exhaustive enumeration of $2{,}038$ radial patterns in \texttt{hexagon.py} yields $173$ grouped branching triples dominated by $7$ minimal inequalities, all certified in \texttt{DegreeFive.cubicHexagons} with maximum scaled mass $0.989418 < 1$.
+
+\subsection{Girth Five: Independent Reconstruction Without \texttt{arXiv:1308.1351}}
+
+Issac and Jaiswal~\cite{IssacJaiswal2013} originally claimed a cubic MIS algorithm via $19$ branching recurrences at base $1.0821$, but withdrew the manuscript in 2022 after identifying a structural gap in their case analysis. While our verifier confirms that all $19$ printed integer recurrences pass at $1.0821$, we do not invoke their withdrawn structural proof.
+
+Instead, we reconstruct the cubic girth-five layer unconditionally inside our own weighted measure (\texttt{pentagon.py}, \texttt{pentagon\_geometry.py}, \texttt{Pentagons.lean}):
+\begin{itemize}
+  \item \textbf{Induced diagram exchanges:} We verify $17$ witness-preserving local diagram exchanges (covering pentagons, hexagons, \texttt{PH2}, \texttt{PP2}, \texttt{PH1}, \texttt{PS2}, \texttt{PPP}, and shared-port variants) against all $1{,}016$ possible exterior boundary states in Lean~4 (\texttt{PentagonAudit.diagramExchanges}), together with $5$ adapted branching inequalities (maximum scaled mass $0.994912 < 1$, \texttt{PentagonAudit.adaptedRows}).
+  \item \textbf{Disjoint pentagons and hexagons:} When every pentagon is vertex-disjoint from every hexagon, seven radius-$2$ neighborhood checks exhaust all local completions; every resulting graph either matches one of the certified diagram branches or falls into a bounded constant-size terminal.
+  \item \textbf{Intersecting pentagons and hexagons (all six orientations):} In a cubic graph of girth $5$, a pentagon and a hexagon can intersect in exactly six isomorphism types (sharing $1,2,3$ consecutive edges or disconnected paths; orientations $[2,3,1]$ formalized in \texttt{PentagonAudit.allIntersectingOrientations}). Exhausting all port completions ($7$ and $45$ cases) and six radius checks reveals a subtle $24$-vertex overlap configuration in which the standard forced pair reaches only $14$ vertices within distance $2$; we handle this configuration explicitly via a separate certified branch, closing the cubic case split completely.
+\end{itemize}
+
+Because every connected cubic graph of girth $5$ contains a pentagon that either intersects a hexagon or is disjoint from all hexagons, the cubic layer is completely exhausted. Chaining the verified implications $\Delta \le 3 \Rightarrow \mathbf{H5} \Rightarrow \mathbf{H6} \Rightarrow \mathbf{H} \Rightarrow \text{Theorem~\ref{thm:main}}$ completes the unconditional proof of Theorem~\ref{thm:main}. Depth-first evaluation with polynomially many trial diagrams per level ensures polynomial space throughout.
+
+\section{Machine Verification and Reproducibility}\label{sec:verification}
+
+All verification artifacts---the full 2,788-line technical proof (\texttt{proof.md}), all fourteen Python exact-arithmetic and graph-audit modules, and the eight Lean~4.35.0 source modules---are publicly archived at \url{https://github.com/kou1353/mis-exact-bound}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Summary of independent exact-arithmetic, exhaustive graph-audit, and Lean~4.35.0 verification results.}
+\label{tab:verification}
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+Verification Layer & Scope and Outcome \\
+\midrule
+Exact integer arithmetic (\texttt{verify\_bounds.py} + 13 modules) & All root enclosures, degree weights ($W_8, W_7, W_6, W_5$), fold inequalities, transfer inequalities, $1{,}286$ mixed degree-$8$ rows, all $5$ regular stages ($711$ rows), $716$ degree-$7$ rows, $3{,}449$ degree-$6$ rows, $2{,}038$ girth-$6$ radial patterns, $17$ pentagon diagram exchanges ($1{,}016$ exterior states), and all $6$ pentagon--hexagon intersection orientations pass with exit code $0$. \\
+Exhaustive \& adversarial solver audit (\texttt{graph\_audit.py}) & Independent brute-force comparison at every recursive node across all $33{,}868$ labeled simple graphs of orders $0$--$6$, $32{,}768$ odd-cycle contraction roots, $4{,}000$ seeded larger graphs, and $128$ additional girth-$5$ cubic hosts ($266{,}110$ recursive solver calls covering all rule labels). \\
+Lean~4.35.0 formalization (\texttt{lean/}, 8 modules) & Clean \texttt{lake build} ($10$ jobs) passed. All $90$ checked theorem axiom reports use only standard Lean axioms (\texttt{propext}, \texttt{Quot.sound}, \texttt{Classical.choice}); zero occurrences of \texttt{sorry}, \texttt{admit}, \texttt{axiom}, or \texttt{native\_decide}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{thebibliography}{9}
+
+\bibitem{FominGrandoniKratsch2009}
+F.~V.~Fomin, F.~Grandoni, and D.~Kratsch.
+\newblock A measure \& conquer approach for the analysis of exact algorithms.
+\newblock \emph{Journal of the ACM}, 56(5):Article 25, 2009.
+
+\bibitem{IssacJaiswal2013}
+D.~Issac and R.~Jaiswal.
+\newblock An $O^*(1.0821^n)$-time algorithm for computing maximum independent set in graphs with bounded degree 3.
+\newblock \emph{arXiv preprint arXiv:1308.1351}, 2013 (withdrawn 2022).
+\newblock \url{https://arxiv.org/abs/1308.1351}.
+
+\bibitem{Jian1986}
+T.~Jian.
+\newblock An $O(2^{0.304n})$ algorithm for solving maximum independent set problem.
+\newblock \emph{IEEE Transactions on Computers}, C-35(9):847--851, 1986.
+
+\bibitem{KneisLangerRossmanith2009}
+J.~Kneis, A.~Langer, and P.~Rossmanith.
+\newblock A fine-grained analysis of a simple independent set algorithm.
+\newblock In \emph{FSTTCS 2009}, LIPIcs 4, pp.~287--298, 2009.
+
+\bibitem{TarjanTrojanowski1977}
+R.~E.~Tarjan and A.~E.~Trojanowski.
+\newblock Finding a maximum independent set.
+\newblock \emph{SIAM Journal on Computing}, 6(3):537--546, 1977.
+
+\bibitem{XiaoNagamochi2013d4}
+M.~Xiao and H.~Nagamochi.
+\newblock Confining sets and avoiding bottleneck cases: a simple maximum independent set algorithm in degree-4 graphs.
+\newblock Kyoto University Technical Report 2013-002, 2013.
+
+\bibitem{XiaoNagamochi2013d5}
+M.~Xiao and H.~Nagamochi.
+\newblock An exact algorithm for maximum independent set in degree-5 graphs.
+\newblock Kyoto University Technical Report 2013-003, 2013.
+
+\bibitem{XiaoNagamochi2017}
+M.~Xiao and H.~Nagamochi.
+\newblock Exact algorithms for maximum independent set.
+\newblock \emph{Information and Computation}, 255(Part 1):126--146, 2017.
+\newblock Preprint: \url{https://arxiv.org/abs/1312.6260}.
+
+\end{thebibliography}
+
+\end{document}

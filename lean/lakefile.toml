@@ -1,0 +1,7 @@
+name = "mis"
+version = "0.1.0"
+defaultTargets = ["DegreeEight"]
+
+[[lean_lib]]
+name = "DegreeEight"
+roots = ["DegreeEight", "DegreeSeven", "DegreeSix", "DegreeFive", "Enclosures", "Reductions", "LowerAudit", "Pentagons"]
